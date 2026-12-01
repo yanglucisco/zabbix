@@ -148,7 +148,7 @@ Java_com_zabbix_cpu_ZabbixCpu_nativeShutdown
 
 ### 4.5 Java 封装（`ZabbixCpu.java`）
 
-- 类加载时 `System.load(<zbxcpu.path 或默认路径>)`
+- 类加载时按 `-Dzbxcpu.path` → 工作目录 `zbxcpu.dll` → `cpu-native/build/zbxcpu.dll` 的顺序解析并 `System.load(绝对路径)`
 - `init()` 幂等，并注册 JVM shutdown hook 做兜底清理
 - 所有 native 调用使用静态锁 `LOCK` 串行化，避免与 JVM 退出时的清理竞争
 - `close()` 停止采集线程并移除 shutdown hook
@@ -272,17 +272,22 @@ try {
 
 ### 6.4 接入现有 Java 工程
 
-1. 把 `cpu-native/java/com/zabbix/cpu/*.java` 复制到你的源码树（保留包名 `com.zabbix.cpu`）。
-2. 把 `zbxcpu.dll` 随应用部署，例如放在 `native/zbxcpu.dll`。
-3. 启动参数指定 DLL 路径：
+1. 把 `cpu-native/java/com/zabbix/cpu/ZabbixCpu.java` 复制到新工程的 `src/com/zabbix/cpu/`，
+   **保持包名、类名和 4 个 native 方法签名不变**（JNI 符号已写死，见 6.5）。
+2. 把 64 位 `zbxcpu.dll` 放到新工程根目录（即 IDEA 运行配置的默认工作目录），或任意位置后用
+   `-Dzbxcpu.path` 指定。
+3. 加载顺序：`-Dzbxcpu.path` → 工作目录下 `zbxcpu.dll` → 旧路径 `cpu-native/build/zbxcpu.dll`
+   （兼容 `build-java.sh`）。`System.load` 只接受绝对路径，相对路径会先按工作目录转换；
+   它不使用 `java.library.path`。
+4. 显式指定路径：
 
 ```bash
 java -Dzbxcpu.path=/absolute/path/to/zbxcpu.dll -cp ... your.Main
 ```
 
-默认路径是工作目录下的 `cpu-native/build/zbxcpu.dll`。也可以把 DLL 放到 `java.library.path` 下并改用 `System.loadLibrary("zbxcpu")`，但当前实现使用 `System.load`，不受 `java.library.path` 影响。
+5. 若使用 JPMS，native 库访问需要额外的模块配置；本方案推荐保持非模块化。
 
-4. 如果使用模块化（JPMS），native 库访问需要在 `module-info.java` 中打开相应包，或保持非模块化部署。
+完整步骤、目录结构、IDEA 配置和故障排查见 [`PORTING.md`](PORTING.md)。
 
 ### 6.5 改包名 / 类名怎么办
 

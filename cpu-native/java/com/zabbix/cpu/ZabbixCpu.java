@@ -1,5 +1,7 @@
 package com.zabbix.cpu;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 
 /**
@@ -23,12 +25,58 @@ public final class ZabbixCpu implements AutoCloseable {
     public static final int AVG5 = 300;
     public static final int AVG15 = 900;
 
-    private static final String DEFAULT_LIBRARY = "cpu-native/build/zbxcpu.dll";
+    private static final String ZBXCPU_PATH_PROPERTY = "zbxcpu.path";
+    private static final String DEFAULT_LIBRARY = "zbxcpu.dll";
+    private static final String LEGACY_LIBRARY = "cpu-native/build/zbxcpu.dll";
     private static final Object LOCK = new Object();
 
     static {
-        String library = System.getProperty("zbxcpu.path", DEFAULT_LIBRARY);
-        System.load(Paths.get(library).toAbsolutePath().toString());
+        System.load(resolveLibrary().toString());
+    }
+
+    /**
+     * Resolves the native library to load.
+     *
+     * <p>Order: the {@code -Dzbxcpu.path} system property when it is set,
+     * {@code zbxcpu.dll} in the process working directory (IDEA uses the project
+     * content root by default), then the legacy {@code cpu-native/build/zbxcpu.dll}
+     * used by {@code build-java.sh}. Relative paths are resolved against the
+     * working directory because {@link System#load(String)} requires an absolute
+     * path and does not consult {@code java.library.path}.</p>
+     *
+     * @return absolute path of an existing DLL
+     * @throws UnsatisfiedLinkError if the configured or a default library is missing
+     */
+    private static Path resolveLibrary() {
+        String override = System.getProperty(ZBXCPU_PATH_PROPERTY);
+
+        if (override != null && !override.isEmpty()) {
+            Path path = Paths.get(override).toAbsolutePath();
+
+            if (!Files.isRegularFile(path)) {
+                throw new UnsatisfiedLinkError("zbxcpu: -D" + ZBXCPU_PATH_PROPERTY + "=" + override
+                        + " resolves to " + path + ", which is not an existing file. Fix the value or remove"
+                        + " the property to use zbxcpu.dll from the working directory.");
+            }
+
+            return path;
+        }
+
+        Path workingDirectory = Paths.get(DEFAULT_LIBRARY).toAbsolutePath();
+        Path legacy = Paths.get(LEGACY_LIBRARY).toAbsolutePath();
+
+        if (Files.isRegularFile(workingDirectory)) {
+            return workingDirectory;
+        }
+
+        if (Files.isRegularFile(legacy)) {
+            return legacy;
+        }
+
+        throw new UnsatisfiedLinkError("zbxcpu.dll not found. Tried " + workingDirectory + " and " + legacy
+                + ". Copy the 64-bit zbxcpu.dll into the project root (the run configuration's working"
+                + " directory) or start the JVM with -D" + ZBXCPU_PATH_PROPERTY
+                + "=<absolute path to zbxcpu.dll>.");
     }
 
     private static native void nativeInit();

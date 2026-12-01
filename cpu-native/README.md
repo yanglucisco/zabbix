@@ -43,8 +43,10 @@ try (ZabbixCpu cpu = new ZabbixCpu().init()) {
 }
 ```
 
-Set `-Dzbxcpu.path=/absolute/path/to/zbxcpu.dll` if the DLL is not at
-`cpu-native/build/zbxcpu.dll` relative to the working directory.
+The library is resolved from `-Dzbxcpu.path` when set, otherwise
+`zbxcpu.dll` in the working directory, otherwise
+`cpu-native/build/zbxcpu.dll`. For a plain IDE project, put `zbxcpu.dll`
+in the project root; see `PORTING.md`.
 
 ## Semantics
 
